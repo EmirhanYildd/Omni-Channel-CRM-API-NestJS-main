@@ -1,0 +1,783 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Company {
+  id   String @id @default(uuid())
+  name String
+  slug String @unique
+
+  phone                 String?
+  industry              String?
+  onboardingCompletedAt DateTime?
+  isActive              Boolean   @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  activeUsers            User[]                  @relation("ActiveCompanyUsers")
+  memberships            UserCompany[]
+  roles                  Role[]
+  customers              Customer[]
+  deals                  Deal[]
+  tasks                  Task[]
+  notes                  Note[]
+  tags                   Tag[]
+  contacts               Contact[]
+  communicationRecords   CommunicationRecord[]
+  communicationTemplates CommunicationTemplate[]
+  workflowRules          WorkflowRule[]
+  workflowRuns           WorkflowRun[]
+  segments               Segment[]
+  campaigns              Campaign[]
+
+  @@index([createdAt])
+}
+
+model User {
+  id           String @id @default(uuid())
+  email        String @unique
+  passwordHash String
+  fullName     String
+
+  firstName  String?
+  lastName   String?
+  phone      String?
+  title      String?
+  department String?
+
+  status             UserStatus @default(active)
+  firstLoginRequired Boolean    @default(false)
+  profileCompletedAt DateTime?
+  passwordChangedAt  DateTime?
+  lastLoginAt        DateTime?
+  lastActiveAt       DateTime?
+  disabledAt         DateTime?
+
+  memberships UserCompany[]
+
+  activeCompanyId String?
+  activeCompany   Company? @relation("ActiveCompanyUsers", fields: [activeCompanyId], references: [id])
+
+  ownedCustomers Customer[] @relation("CustomerOwner")
+  ownedDeals     Deal[]
+  userRoles      UserRole[]
+  assignedTasks  Task[]
+  notes          Note[]
+
+  communicationRecordsCreated CommunicationRecord[]
+  workflowRulesCreated        WorkflowRule[]
+  segmentsCreated             Segment[]             @relation("SegmentCreatedBy")
+  campaignsCreated            Campaign[]            @relation("CampaignCreatedBy")
+  passwordResetTokens         PasswordResetToken[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([activeCompanyId])
+  @@index([status])
+}
+
+model UserCompany {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now())
+
+  userId    String
+  companyId String
+
+  role     MembershipRole @default(member)
+  isActive Boolean        @default(true)
+
+  user    User    @relation(fields: [userId], references: [id])
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@unique([userId, companyId])
+  @@index([companyId])
+  @@index([userId])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now())
+
+  userId    String?
+  companyId String?
+
+  action   String
+  entity   String
+  entityId String?
+
+  route     String?
+  method    String?
+  ip        String?
+  userAgent String?
+
+  requestId String?
+  metadata  Json?
+
+  @@index([createdAt])
+  @@index([userId])
+  @@index([companyId])
+  @@index([action])
+}
+
+enum MembershipRole {
+  owner
+  admin
+  member
+}
+
+model Permission {
+  id          String  @id @default(uuid())
+  key         String  @unique
+  description String?
+
+  rolePermissions RolePermission[]
+
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model Role {
+  id        String @id @default(uuid())
+  name      String
+  companyId String
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  description String?
+  isActive    Boolean   @default(true)
+  isSystem    Boolean   @default(false)
+  isDefault   Boolean   @default(false)
+  scopePolicy Json?
+  deletedAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  rolePermissions RolePermission[]
+  userRoles       UserRole[]
+
+  @@unique([companyId, name])
+  @@index([companyId])
+  @@index([createdAt])
+  @@index([companyId, deletedAt])
+}
+
+model RolePermission {
+  id           String @id @default(uuid())
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id])
+  permission Permission @relation(fields: [permissionId], references: [id])
+
+  @@unique([roleId, permissionId])
+  @@index([roleId])
+  @@index([permissionId])
+}
+
+model UserRole {
+  id     String @id @default(uuid())
+  userId String
+  roleId String
+
+  user User @relation(fields: [userId], references: [id])
+  role Role @relation(fields: [roleId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, roleId])
+  @@index([userId])
+}
+
+model Customer {
+  id String @id @default(uuid())
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id])
+
+  ownerId String?
+  owner   User?   @relation("CustomerOwner", fields: [ownerId], references: [id])
+
+  type   CustomerType   @default(person)
+  status CustomerStatus @default(active)
+
+  name      String
+  firstName String?
+  lastName  String?
+  email     String?
+  phone     String?
+
+  taxNumber      String?
+  source         CustomerSource @default(manual)
+  lastActivityAt DateTime?
+
+  contacts Contact[]
+  deals    Deal[]
+  tasks    Task[]
+  tags     CustomerTag[]
+
+  deletedAt DateTime?
+
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  communicationRecords CommunicationRecord[]
+
+  @@index([companyId])
+  @@index([companyId, createdAt])
+  @@index([companyId, deletedAt])
+  @@index([ownerId])
+  @@index([companyId, status])
+  @@index([companyId, lastActivityAt])
+}
+
+model Contact {
+  id String @id @default(uuid())
+
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id])
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id])
+
+  firstName String
+  lastName  String?
+  email     String?
+  phone     String?
+  title     String?
+  note      String?
+
+  isPrimary Boolean   @default(false)
+  deletedAt DateTime?
+
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  communicationRecords CommunicationRecord[]
+
+  @@unique([customerId, email])
+  @@unique([customerId, phone])
+  @@index([customerId])
+  @@index([companyId])
+  @@index([customerId, createdAt])
+  @@index([customerId, deletedAt])
+}
+
+model Deal {
+  id String @id @default(uuid())
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id])
+
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id])
+
+  ownerId String
+  owner   User   @relation(fields: [ownerId], references: [id])
+
+  title       String
+  description String?
+  stage       DealStage @default(new)
+  value       Int?
+  currency    String?
+
+  expectedCloseDate DateTime?
+  closedAt          DateTime?
+  lastActivityAt    DateTime?
+
+  tasks Task[]
+  tags  DealTag[]
+
+  deletedAt DateTime?
+
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  communicationRecords CommunicationRecord[]
+
+  @@index([companyId])
+  @@index([companyId, stage])
+  @@index([companyId, ownerId, stage])
+  @@index([companyId, createdAt])
+  @@index([customerId])
+  @@index([ownerId])
+  @@index([companyId, deletedAt])
+}
+
+model Task {
+  id String @id @default(uuid())
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id])
+
+  assigneeId String?
+  assignee   User?   @relation(fields: [assigneeId], references: [id])
+
+  customerId String?
+  customer   Customer? @relation(fields: [customerId], references: [id])
+
+  dealId String?
+  deal   Deal?   @relation(fields: [dealId], references: [id])
+
+  title       String
+  description String?
+  priority    TaskPriority @default(medium)
+  status      TaskStatus   @default(todo)
+
+  dueDate        DateTime?
+  completedAt    DateTime?
+  lastActivityAt DateTime?
+
+  tags TaskTag[]
+
+  deletedAt          DateTime?
+  overdueEventSentAt DateTime?
+
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  communicationRecords CommunicationRecord[]
+
+  @@index([companyId])
+  @@index([companyId, status])
+  @@index([companyId, priority])
+  @@index([companyId, dueDate])
+  @@index([assigneeId])
+  @@index([customerId])
+  @@index([dealId])
+  @@index([companyId, deletedAt])
+}
+
+model Note {
+  id String @id @default(uuid())
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id])
+
+  createdById String
+  createdBy   User   @relation(fields: [createdById], references: [id])
+
+  type       NoteType       @default(note)
+  entityType NoteEntityType
+  entityId   String
+
+  title      String?
+  content    String
+  activityAt DateTime @default(now())
+
+  deletedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId])
+  @@index([companyId, entityType, entityId])
+  @@index([companyId, type, activityAt])
+  @@index([createdById])
+  @@index([companyId, deletedAt])
+}
+
+model Tag {
+  id String @id @default(uuid())
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id])
+
+  name  String
+  color String?
+
+  deletedAt    DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  customerTags CustomerTag[]
+  dealTags     DealTag[]
+  taskTags     TaskTag[]
+
+  @@unique([companyId, name])
+  @@index([companyId])
+  @@index([companyId, deletedAt])
+}
+
+model CustomerTag {
+  id String @id @default(uuid())
+
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id])
+
+  tagId String
+  tag   Tag    @relation(fields: [tagId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@unique([customerId, tagId])
+  @@index([tagId])
+  @@index([customerId])
+}
+
+model DealTag {
+  id String @id @default(uuid())
+
+  dealId String
+  deal   Deal   @relation(fields: [dealId], references: [id])
+
+  tagId String
+  tag   Tag    @relation(fields: [tagId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@unique([dealId, tagId])
+  @@index([tagId])
+  @@index([dealId])
+}
+
+model TaskTag {
+  id String @id @default(uuid())
+
+  taskId String
+  task   Task   @relation(fields: [taskId], references: [id])
+
+  tagId String
+  tag   Tag    @relation(fields: [tagId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@unique([taskId, tagId])
+  @@index([tagId])
+  @@index([taskId])
+}
+
+model CommunicationRecord {
+  id String @id @default(uuid())
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id])
+
+  channel       CommunicationChannel
+  status        CommunicationStatus        @default(queued)
+  triggerSource CommunicationTriggerSource @default(manual)
+
+  provider          String
+  providerMessageId String?
+
+  payloadSnapshot  Json
+  providerResponse Json?
+
+  errorCode    String?
+  errorMessage String?
+
+  retryCount    Int       @default(0)
+  nextRetryAt   DateTime?
+  lastAttemptAt DateTime?
+
+  requestId   String?
+  createdById String?
+  createdBy   User?   @relation(fields: [createdById], references: [id])
+
+  templateId String?
+  template   CommunicationTemplate? @relation(fields: [templateId], references: [id])
+
+  campaignId String?
+  campaign   Campaign? @relation(fields: [campaignId], references: [id])
+
+  workflowRuleId String?
+  workflowRule   WorkflowRule? @relation(fields: [workflowRuleId], references: [id])
+
+  workflowRunId String?
+  workflowRun   WorkflowRun? @relation(fields: [workflowRunId], references: [id])
+
+  customerId String?
+  customer   Customer? @relation(fields: [customerId], references: [id])
+
+  contactId String?
+  contact   Contact? @relation(fields: [contactId], references: [id])
+
+  dealId String?
+  deal   Deal?   @relation(fields: [dealId], references: [id])
+
+  taskId String?
+  task   Task?   @relation(fields: [taskId], references: [id])
+
+  sentAt      DateTime?
+  deliveredAt DateTime?
+  failedAt    DateTime?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@index([companyId, createdAt])
+  @@index([companyId, status, channel])
+  @@index([companyId, triggerSource, createdAt])
+  @@index([companyId, customerId])
+  @@index([campaignId])
+}
+
+model CommunicationTemplate {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id])
+
+  channel CommunicationChannel
+  name    String
+  key     String
+  subject String?
+  body    String
+
+  variablesSchema Json?
+  isActive        Boolean   @default(true)
+  deletedAt       DateTime?
+
+  communicationRecords CommunicationRecord[]
+  campaigns            Campaign[]
+
+  @@unique([companyId, channel, key])
+  @@index([companyId, channel])
+}
+
+model WorkflowRule {
+  id        String  @id @default(uuid())
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id])
+
+  name        String
+  description String?
+  eventKey    WorkflowEventKey
+  enabled     Boolean          @default(true)
+
+  conditions Json?
+  action     Json
+
+  createdById String?
+  createdBy   User?   @relation(fields: [createdById], references: [id])
+
+  runCount  Int       @default(0)
+  lastRunAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  communicationRecords CommunicationRecord[]
+  runs                 WorkflowRun[]
+
+  @@index([companyId, eventKey, enabled])
+  @@index([companyId, createdAt])
+}
+
+model WorkflowRun {
+  id String @id @default(uuid())
+
+  workflowRuleId String
+  workflowRule   WorkflowRule @relation(fields: [workflowRuleId], references: [id])
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id])
+
+  status        WorkflowRunStatus @default(success)
+  eventSnapshot Json
+  result        Json?
+  errorMessage  String?
+
+  communicationRecords CommunicationRecord[]
+
+  createdAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  @@index([companyId, createdAt])
+  @@index([workflowRuleId, createdAt])
+}
+
+model Segment {
+  id String @id @default(uuid())
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id])
+
+  createdById String?
+  createdBy   User?   @relation("SegmentCreatedBy", fields: [createdById], references: [id])
+
+  name        String
+  description String?
+  rules       Json
+
+  lastPreviewCount Int?
+  deletedAt        DateTime?
+
+  campaigns Campaign[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([companyId, name])
+  @@index([companyId, deletedAt])
+}
+
+model Campaign {
+  id String @id @default(uuid())
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id])
+
+  createdById String?
+  createdBy   User?   @relation("CampaignCreatedBy", fields: [createdById], references: [id])
+
+  segmentId String?
+  segment   Segment? @relation(fields: [segmentId], references: [id])
+
+  templateId String?
+  template   CommunicationTemplate? @relation(fields: [templateId], references: [id])
+
+  name           String
+  channel        CommunicationChannel
+  audienceType   CampaignAudienceType
+  manualAudience Json?
+  subject        String?
+  body           String
+  status         CampaignStatus       @default(draft)
+
+  scheduledAt DateTime?
+  launchedAt  DateTime?
+  completedAt DateTime?
+  canceledAt  DateTime?
+
+  sentCount   Int       @default(0)
+  failedCount Int       @default(0)
+  lastError   String?
+  deletedAt   DateTime?
+
+  communicationRecords CommunicationRecord[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId, status, scheduledAt])
+  @@index([companyId, deletedAt])
+  @@index([segmentId])
+}
+
+model PasswordResetToken {
+  id String @id @default(uuid())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, expiresAt])
+}
+
+enum UserStatus {
+  active
+  disabled
+}
+
+enum CustomerType {
+  person
+  company
+}
+
+enum CustomerSource {
+  manual
+  website
+  referral
+  linkedin
+  conference
+  outbound
+}
+
+enum CustomerStatus {
+  active
+  archived
+}
+
+enum DealStage {
+  new
+  contacted
+  qualified
+  proposal_sent
+  negotiation
+  won
+  lost
+}
+
+enum TaskStatus {
+  todo
+  in_progress
+  done
+  canceled
+}
+
+enum TaskPriority {
+  low
+  medium
+  high
+  urgent
+}
+
+enum NoteEntityType {
+  customer
+  deal
+  task
+}
+
+enum NoteType {
+  note
+  call
+  meeting
+  comment
+}
+
+enum CommunicationChannel {
+  email
+  sms
+  push
+}
+
+enum CommunicationStatus {
+  queued
+  sent
+  delivered
+  failed
+}
+
+enum CommunicationTriggerSource {
+  manual
+  workflow
+  campaign
+}
+
+enum WorkflowEventKey {
+  customer_created
+  deal_stage_changed
+  task_overdue
+}
+
+enum WorkflowRunStatus {
+  success
+  failed
+  skipped
+}
+
+enum CampaignStatus {
+  draft
+  scheduled
+  sending
+  done
+  canceled
+  failed
+}
+
+enum CampaignAudienceType {
+  segment
+  manual
+}
